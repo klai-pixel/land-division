@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小四數學：農田等分大挑戰</title>
+    <!-- 引入 Tailwind CSS 與 Google Fonts 圓體字型 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #FDFBF2;
+            color: #334155;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 畫布容器與微動畫 */
+        .board-card {
+            background-color: #FFFFFF;
+            border: 3px solid #48A868;
+            box-shadow: 0 10px 25px -5px rgba(72, 168, 104, 0.15);
+        }
+
+        .collection-panel {
+            background-color: #FFFDF5;
+            border: 2px solid #F3E5AB;
+            box-shadow: 0 8px 20px -5px rgba(217, 160, 54, 0.12);
+        }
+
+        /* 按鈕立體微彈效果 */
+        .btn-bounce {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+        }
+        .btn-bounce:active {
+            transform: scale(0.95);
+        }
+
+        /* SVG 切線點擊熱區互動效果 */
+        .cut-hit-area {
+            cursor: pointer;
+            stroke: transparent;
+            stroke-width: 26px;
+            stroke-linecap: round;
+        }
+        .cut-hit-area:hover + .cut-visual-line {
+            stroke: #64748B;
+            stroke-width: 5.5px;
+        }
+        .cut-hit-area:hover + .cut-visual-line.active-cut {
+            stroke: #16A34A;
+            stroke-width: 7px;
+        }
+
+        /* 收集冊卡片解鎖動畫 */
+        @keyframes unlockPop {
+            0% { transform: scale(0.92); opacity: 0.6; }
+            60% { transform: scale(1.03); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .card-unlocked {
+            animation: unlockPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            background-color: #FFFDF7;
+            border: 2px solid #EAB308;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #FEF9E7;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #E2D19B;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-6">
+
+    <!-- 頂部標題列 -->
+    <header class="w-full max-w-6xl mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xl font-black shadow-sm">
+                🍎
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
+                    農田等分大挑戰 <span class="text-sm font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full ml-1 align-middle">小四數學：圖形的分割與拼砌</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">點擊虛線畫出切刀，把正方形農田等分成 4 份，每份都要有 1 棵蘋果樹喔！</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button id="btnSound" onclick="toggleSound()" class="btn-bounce px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold shadow-sm hover:bg-slate-50 flex items-center gap-1.5" title="切換音效">
+                <span id="soundIcon">🔊</span>
+                <span class="hidden sm:inline">音效開</span>
+            </button>
+            <button id="btnHint" onclick="showHintModal()" class="btn-bounce px-3.5 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 text-sm font-bold shadow-sm hover:bg-amber-200 flex items-center gap-1.5">
+                <span>💡</span>
+                <span>小老師提示</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主遊戲雙欄區 -->
+    <main class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+        <!-- 左側：互動切割畫布區 (佔 7 欄) -->
+        <section class="lg:col-span-7 board-card rounded-3xl p-4 sm:p-6 flex flex-col justify-between">
+            <!-- 頂部控制列 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="px-4 py-1.5 rounded-full bg-amber-100/90 border border-amber-300 text-amber-900 font-bold text-sm sm:text-base shadow-xs">
+                    等分成 4 等份（每份 1 蘋果）
+                </div>
+
+                <div class="flex items-center gap-2.5">
+                    <button onclick="resetCuts()" class="btn-bounce px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm sm:text-base flex items-center gap-1.5 border border-slate-200">
+                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>重來</span>
+                    </button>
+
+                    <button onclick="checkSolution()" class="btn-bounce px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm sm:text-base shadow-md shadow-emerald-500/25 flex items-center gap-1.5">
+                        <span>✨ 切好了！</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- SVG 4x4 農田互動畫布 -->
+            <div class="w-full aspect-square max-w-[460px] mx-auto bg-emerald-50/40 rounded-2xl border border-emerald-200/80 p-3 sm:p-5 flex items-center justify-center relative">
+                <svg id="gameSvg" viewBox="0 0 440 440" class="w-full h-full overflow-visible">
+                    <!-- 圖層 1：成功分割後的區域填色底層 -->
+                    <g id="layerRegions"></g>
+                    <!-- 圖層 2：4x4 格底線 -->
+                    <g id="layerGridBg"></g>
+                    <!-- 圖層 3：蘋果圖示 -->
+                    <g id="layerApples"></g>
+                    <!-- 圖層 4：外框深色實線 -->
+                    <rect x="40" y="40" width="360" height="360" fill="none" stroke="#1E293B" stroke-width="5.5" stroke-linejoin="round" pointer-events="none"/>
+                    <!-- 圖層 5：內部可點擊切線（虛線/綠色實線） -->
+                    <g id="layerLines"></g>
+                    <!-- 圖層 6：格點圓點 -->
+                    <g id="layerDots" pointer-events="none"></g>
+                </svg>
+            </div>
+
+            <!-- 底部操作說明提示 -->
+            <div class="mt-4 text-center">
+                <p class="text-xs sm:text-sm text-slate-500">
+                    （<span class="text-emerald-600 font-bold">綠色實線</span>代表切刀。若要取消，<span class="font-bold text-slate-700">再點一次綠色線</span>就會變回灰色虛線囉！）
+                </p>
+            </div>
+        </section>
+
+        <!-- 右側：多元解法收集冊 (佔 5 欄) -->
+        <aside class="lg:col-span-5 collection-panel rounded-3xl p-4 sm:p-6 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🏆</span>
+                    <h2 class="text-lg sm:text-xl font-black text-amber-950">多元解法收集冊</h2>
+                </div>
+                <span id="progressBadge" class="px-3 py-1 rounded-full bg-amber-200/80 text-amber-900 font-black text-sm">
+                    0 / 5
+                </span>
+            </div>
+
+            <p class="text-xs sm:text-sm text-amber-900/75 leading-relaxed mb-4">
+                畫面上布滿了干擾格線與斜線！考驗你的眼力與幾何能力，把所有 5 種正確切法找出來吧！
+            </p>
+
+            <!-- 5 張收集冊卡片清單 -->
+            <div id="collectionList" class="flex-1 flex flex-col gap-3 overflow-y-auto pr-1">
+                <!-- 由 JS 動態渲染 5 張卡片 -->
+            </div>
+        </aside>
+
+    </main>
+
+    <!-- 回饋與完整幾何說明彈窗 (Modal) -->
+    <div id="modalOverlay" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div id="modalBox" class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-emerald-200 transform transition-all">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <span id="modalEmoji" class="text-3xl">🎉</span>
+                    <h3 id="modalTitle" class="text-xl font-black text-slate-800">標題</h3>
+                </div>
+                <span id="modalTag" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 hidden">標籤</span>
+            </div>
+
+            <!-- 示範迷你圖形預覽區（僅在「查看完整說明」時顯示） -->
+            <div id="modalPreviewContainer" class="hidden my-3 bg-emerald-50/70 rounded-2xl p-3 border border-emerald-200 flex flex-col items-center">
+                <svg id="modalPreviewSvg" viewBox="0 0 200 200" class="w-40 h-40"></svg>
+                <span class="text-xs text-emerald-700 font-medium mt-1">標準切法示意圖</span>
+            </div>
+
+            <div id="modalBody" class="text-sm sm:text-base text-slate-600 leading-relaxed space-y-2 mb-5">
+                內容說明
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <button id="modalActionBtn" onclick="closeModal()" class="btn-bounce w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-base shadow-md">
+                    我知道了！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 小四數學：農田等分大挑戰 - 核心資料與邏輯
+         * ==========================================
+         */
+
+        // 網格參數：4x4 格，每格 90px，邊距 40px
+        const GRID_N = 4;
+        const CELL_SIZE = 90;
+        const OFFSET = 40;
+
+        // 4 個蘋果位置 (row, col)，與參考圖完全一致
+        const APPLES = [
+            { r: 0, c: 1 }, // 第1列第2行
+            { r: 1, c: 3 }, // 第2列第4行
+            { r: 2, c: 0 }, // 第3列第1行
+            { r: 3, c: 2 }  // 第4列第3行
+        ];
+
+        // 柔和粉彩區域填充色（成功分割時顯示）
+        const REGION_COLORS = [
+            'rgba(254, 240, 138, 0.55)', // 暖陽黃
+            'rgba(186, 230, 253, 0.55)', // 天空藍
+            'rgba(254, 205, 211, 0.55)', // 蜜桃粉
+            'rgba(187, 247, 208, 0.55)'  // 嫩草綠
+        ];
+
+        // 5 種解法收集冊定義（包含原有的 4 種 + 新增的「L型四格切法」）
+        const SOLUTIONS_DB = [
+            {
+                id: 'square',
+                title: '正方形切法',
+                tag: '正方形',
+                shortDesc: '太棒了！你切出了 4 個 2×2 的小正方形。每個正方形都有四個直角，且四條邊長度相等...',
+                fullDesc: `
+                    <p><strong>太棒了！你切出了 4 個 <span class="text-emerald-600">2 × 2</span> 的小正方形！</strong></p>
+                    <p>我們把原本 4×4 的大正方形農田，從正中央水平和垂直各切一刀（形成一個大「十」字）。</p>
+                    <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-sm">
+                        <p class="font-bold text-amber-900 mb-1">📐 小四幾何重點回顧：</p>
+                        <ul class="list-disc list-inside text-amber-800 space-y-1">
+                            <li>每個小正方形的面積都是 <strong>4 平方單位</strong>。</li>
+                            <li>正方形有 <strong>4 個直角</strong>，而且 <strong>4 條邊長度相等</strong>。</li>
+                            <li>這 4 塊土地形狀和大小完全相同（全等圖形），且各有 1 棵蘋果樹！</li>
+                        </ul>
+                    </div>
+                `,
+                demoEdges: [
+                    'h_2_0', 'h_2_1', 'h_2_2', 'h_2_3',
+                    'v_0_2', 'v_1_2', 'v_2_2', 'v_3_2'
+                ]
+            },
+            {
+                id: 'v_rect',
+                title: '直條長方形切法',
+                tag: '長方形',
+                shortDesc: '太聰明了！你切出了 4 個 1×4 的直立長方形。每欄剛好是一條長方形土地，各有一棵蘋果樹...',
+                fullDesc: `
+                    <p><strong>太聰明了！你切出了 4 個 <span class="text-emerald-600">1 × 4</span> 的直立長方形！</strong></p>
+                    <p>觀察這 4 棵蘋果樹，剛好分別落在第 1、2、3、4 直行上，所以只要沿著垂直格線切開就成功了！</p>
+                    <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-sm">
+                        <p class="font-bold text-amber-900 mb-1">📐 小四幾何重點回顧：</p>
+                        <ul class="list-disc list-inside text-amber-800 space-y-1">
+                            <li>每個直條長方形的面積都是 <strong>4 平方單位</strong>（闊 1、長 4）。</li>
+                            <li>長方形有 <strong>4 個直角</strong>，而且<strong>對邊長度相等</strong>。</li>
+                            <li>雖然形狀和正方形不同，但面積一樣都是 4 格喔！</li>
+                        </ul>
+                    </div>
+                `,
+                demoEdges: [
+                    'v_0_1', 'v_1_1', 'v_2_1', 'v_3_1',
+                    'v_0_2', 'v_1_2', 'v_2_2', 'v_3_2',
+                    'v_0_3', 'v_1_3', 'v_2_3', 'v_3_3'
+                ]
+            },
+            {
+                id: 'h_rect',
+                title: '橫條長方形切法',
+                tag: '長方形',
+                shortDesc: '真厲害！你切出了 4 個 4×1 的橫向長方形。每一列剛好分成一條橫長方形，各有一棵蘋果樹...',
+                fullDesc: `
+                    <p><strong>真厲害！你切出了 4 個 <span class="text-emerald-600">4 × 1</span> 的橫向長方形！</strong></p>
+                    <p>這 4 棵蘋果樹也剛好分別住在第 1、2、3、4 橫列中，沿著水平格線切開就能公平分配！</p>
+                    <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-sm">
+                        <p class="font-bold text-amber-900 mb-1">📐 小四幾何重點回顧：</p>
+                        <ul class="list-disc list-inside text-amber-800 space-y-1">
+                            <li>橫條長方形其實就是把直條長方形<strong>旋轉 90 度</strong>！</li>
+                            <li>每個長方形面積同樣是 <strong>4 平方單位</strong>，擁有 4 個直角與兩組對邊相等。</li>
+                        </ul>
+                    </div>
+                `,
+                demoEdges: [
+                    'h_1_0', 'h_1_1', 'h_1_2', 'h_1_3',
+                    'h_2_0', 'h_2_1', 'h_2_2', 'h_2_3',
+                    'h_3_0', 'h_3_1', 'h_3_2', 'h_3_3'
+                ]
+            },
+            {
+                id: 'l_tetromino',
+                title: 'L型四格切法（3格折角L型）',
+                tag: 'L型多連方',
+                shortDesc: '創意滿分！你用「3格直線＋1格轉角」切出了 4 個全等的 L 型土地，旋轉對稱又公平...',
+                fullDesc: `
+                    <p><strong>創意滿分！你切出了 4 個全等的 <span class="text-emerald-600">L 型四格土地</span>！</strong></p>
+                    <p>每一塊土地都由 <strong>3 格直線加上 1 格折角</strong>（共 4 個小方格）組成，像俄羅斯方塊裡的 L 型一樣環繞著中心點！</p>
+                    <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-sm">
+                        <p class="font-bold text-amber-900 mb-1">📐 小四幾何重點回顧：</p>
+                        <ul class="list-disc list-inside text-amber-800 space-y-1">
+                            <li>這是一個六邊形（凹多邊形），內角全都是直角（90° 或 270°）。</li>
+                            <li>把其中一塊 L 型<strong>每次旋轉 90 度</strong>，就能完美拼出另外三塊，證明 4 塊土地大小與形狀完全相同！</li>
+                            <li>每塊面積都是 <strong>4 平方單位</strong>，且各包含 1 棵蘋果樹。</li>
+                        </ul>
+                    </div>
+                `,
+                // 示範其中一組旋轉對稱 L 型切線：
+                // 上L: (0,0),(0,1),(0,2),(1,2)
+                // 右L: (0,3),(1,3),(2,3),(2,2)
+                // 下L: (3,3),(3,2),(3,1),(2,1)
+                // 左L: (3,0),(2,0),(1,0),(1,1)
+                demoEdges: [
+                    'v_0_3', // 分開(0,2)與(0,3)
+                    'h_1_0', 'h_1_1', // 分開(0,0)(0,1)與(1,0)(1,1)
+                    'v_1_2', // 分開(1,1)與(1,2)
+                    'v_1_3', // 分開(1,2)與(1,3)
+                    'h_2_2', // 分開(1,2)與(2,2)
+                    'h_2_1', // 分開(1,1)與(2,1)
+                    'v_2_1', // 分開(2,0)與(2,1)
+                    'v_2_2', // 分開(2,1)與(2,2)
+                    'h_3_2', 'h_3_3', // 分開(2,2)(2,3)與(3,2)(3,3)
+                    'v_3_1'  // 分開(3,0)與(3,1)
+                ]
+            },
+            {
+                id: 'triangle',
+                title: '對角三角形切法',
+                tag: '三角形',
+                shortDesc: '終極隱藏挑戰！你成功用兩條對角線（畫大 ✕）切出了 4 個等腰直角三角形！每個三角形面積是 4...',
+                fullDesc: `
+                    <p><strong>終極隱藏挑戰成功！你切出了 4 個 <span class="text-emerald-600">等腰直角三角形</span>！</strong></p>
+                    <p>你突破了橫線與直線的框架，直接沿著兩條大對角線（畫出大交叉 ✕）把農田等分成 4 份！</p>
+                    <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 text-sm">
+                        <p class="font-bold text-amber-900 mb-1">📐 小四幾何重點回顧：</p>
+                        <ul class="list-disc list-inside text-amber-800 space-y-1">
+                            <li>每個三角形都有 <strong>1 個直角</strong>（在農田正中央）和<strong>兩條相等的腰</strong>，所以是<strong>等腰直角三角形</strong>。</li>
+                            <li>每個三角形包含 2 個完整小方格和 4 個半格三角形，合起來面積剛好是 <strong>4 平方單位</strong>！</li>
+                        </ul>
+                    </div>
+                `,
+                demoEdges: [
+                    'd1_0_0', 'd1_1_1', 'd1_2_2', 'd1_3_3',
+                    'd2_0_3', 'd2_1_2', 'd2_2_1', 'd2_3_0'
+                ]
+            }
+        ];
+
+        // 遊戲狀態變數
+        let allEdges = [];          // 所有可點擊的線段物件清單
+        let activeCutIds = new Set(); // 目前被學生點擊成「綠色切線」的 ID 集合
+        let unlockedIds = new Set();  // 已解鎖的收集冊 ID 集合
+        let soundEnabled = true;
+        let hintStep = 0;
+
+        // Web Audio API 音效合成器
+        let audioCtx = null;
+        function playTone(type) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'cut') {
+                    // 清脆切刀聲
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'uncut') {
+                    // 取消切線低音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(260, now + 0.08);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'win') {
+                    // 過關歡快和弦
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'triangle';
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        g.gain.setValueAtTime(0.16, now + idx * 0.08);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+                        o.start(now + idx * 0.08);
+                        o.stop(now + idx * 0.08 + 0.35);
+                    });
+                } else if (type === 'error') {
+                    // 溫和提醒音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.setValueAtTime(260, now + 0.12);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                }
+            } catch (e) {
+                // 忽略不支援音訊的環境錯誤
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('soundIcon');
+            const label = document.querySelector('#btnSound span:last-child');
+            icon.textContent = soundEnabled ? '🔊' : '🔇';
+            if (label) label.textContent = soundEnabled ? '音效開' : '音效關';
+        }
+
+        /**
+         * 初始化建立所有內部可點擊線段（與參考圖完全吻合）
+         * 1. 水平線段：r = 1..3, c = 0..3 (共 12 條)
+         * 2. 垂直線段：r = 0..3, c = 1..3 (共 12 條)
+         * 3. 主對角線 (左上到右下)：(0,0), (1,1), (2,2), (3,3) (共 4 條)
+         * 4. 副對角線 (右上到左下)：(0,3), (1,2), (2,1), (3,0) (共 4 條)
+         */
+        function buildEdgesData() {
+            allEdges = [];
+
+            // 1. 水平內部線段
+            for (let r = 1; r < GRID_N; r++) {
+                for (let c = 0; c < GRID_N; c++) {
+                    allEdges.push({
+                        id: `h_${r}_${c}`,
+                        type: 'h',
+                        r, c,
+                        x1: OFFSET + c * CELL_SIZE,
+                        y1: OFFSET + r * CELL_SIZE,
+                        x2: OFFSET + (c + 1) * CELL_SIZE,
+                        y2: OFFSET + r * CELL_SIZE
+                    });
+                }
+            }
+
+            // 2. 垂直內部線段
+            for (let r = 0; r < GRID_N; r++) {
+                for (let c = 1; c < GRID_N; c++) {
+                    allEdges.push({
+                        id: `v_${r}_${c}`,
+                        type: 'v',
+                        r, c,
+                        x1: OFFSET + c * CELL_SIZE,
+                        y1: OFFSET + r * CELL_SIZE,
+                        x2: OFFSET + c * CELL_SIZE,
+                        y2: OFFSET + (r + 1) * CELL_SIZE
+                    });
+                }
+            }
+
+            // 3. 主對角線分段 (左上 \ 到右下)
+            for (let i = 0; i < GRID_N; i++) {
+                allEdges.push({
+                    id: `d1_${i}_${i}`,
+                    type: 'd1',
+                    r: i, c: i,
+                    x1: OFFSET + i * CELL_SIZE,
+                    y1: OFFSET + i * CELL_SIZE,
+                    x2: OFFSET + (i + 1) * CELL_SIZE,
+                    y2: OFFSET + (i + 1) * CELL_SIZE
+                });
+            }
+
+            // 4. 副對角線分段 (右上 / 到左下)
+            for (let i = 0; i < GRID_N; i++) {
+                const c = GRID_N - 1 - i;
+                allEdges.push({
+                    id: `d2_${i}_${c}`,
+                    type: 'd2',
+                    r: i, c: c,
+                    x1: OFFSET + (c + 1) * CELL_SIZE,
+                    y1: OFFSET + i * CELL_SIZE,
+                    x2: OFFSET + c * CELL_SIZE,
+                    y2: OFFSET + (i + 1) * CELL_SIZE
+                });
+            }
+        }
+
+        /**
+         * 繪製主遊戲 SVG 畫布
+         */
+        function renderBoard() {
+            const layerGridBg = document.getElementById('layerGridBg');
+            const layerApples = document.getElementById('layerApples');
+            const layerLines = document.getElementById('layerLines');
+            const layerDots = document.getElementById('layerDots');
+
+            layerGridBg.innerHTML = '';
+            layerApples.innerHTML = '';
+            layerLines.innerHTML = '';
+            layerDots.innerHTML = '';
+
+            // 1. 白色底板
+            const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            bgRect.setAttribute('x', OFFSET);
+            bgRect.setAttribute('y', OFFSET);
+            bgRect.setAttribute('width', GRID_N * CELL_SIZE);
+            bgRect.setAttribute('height', GRID_N * CELL_SIZE);
+            bgRect.setAttribute('fill', '#FFFFFF');
+            layerGridBg.appendChild(bgRect);
+
+            // 2. 繪製 4 個蘋果（使用高質感向量蘋果圖示，確保跨裝置清晰可愛）
+            APPLES.forEach(app => {
+                const cx = OFFSET + (app.c + 0.5) * CELL_SIZE;
+                const cy = OFFSET + (app.r + 0.5) * CELL_SIZE;
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('transform', `translate(${cx}, ${cy})`);
+                g.setAttribute('pointer-events', 'none');
+                g.innerHTML = `
+                    <!-- 蘋果陰影 -->
+                    <ellipse cx="0" cy="21" rx="14" ry="4.5" fill="rgba(15, 23, 42, 0.12)"/>
+                    <!-- 蘋果果實主體 -->
+                    <path d="M 0 -13 C -7 -18, -21 -14, -20 1 C -19 15, -8 21, 0 18 C 8 21, 19 15, 20 1 C 21 -14, 7 -18, 0 -13 Z" fill="#E11D48"/>
+                    <!-- 蘋果高光 -->
+                    <path d="M -11 -7 C -13 -3, -13 3, -10 7" fill="none" stroke="#FDA4AF" stroke-width="3" stroke-linecap="round"/>
+                    <!-- 果蒂 -->
+                    <path d="M 0 -12 Q 2 -20 6 -22" fill="none" stroke="#78350F" stroke-width="3" stroke-linecap="round"/>
+                    <!-- 綠葉 -->
+                    <path d="M 1 -16 C 7 -23, 16 -20, 14 -13 C 10 -11, 4 -12, 1 -16 Z" fill="#16A34A"/>
+                `;
+                layerApples.appendChild(g);
+            });
+
+            // 3. 繪製可點擊切線（先畫視覺線，再畫透明寬點擊熱區以確保順序與 hover 效果）
+            allEdges.forEach(edge => {
+                const isCut = activeCutIds.has(edge.id);
+
+                // 透明寬點擊熱區（放在視覺線前面，配合 CSS + 選擇器）
+                const hitLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                hitLine.setAttribute('x1', edge.x1);
+                hitLine.setAttribute('y1', edge.y1);
+                hitLine.setAttribute('x2', edge.x2);
+                hitLine.setAttribute('y2', edge.y2);
+                hitLine.setAttribute('class', 'cut-hit-area');
+                hitLine.addEventListener('click', () => toggleEdge(edge.id));
+
+                // 視覺線段
+                const visLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                visLine.setAttribute('id', `vis_${edge.id}`);
+                visLine.setAttribute('x1', edge.x1);
+                visLine.setAttribute('y1', edge.y1);
+                visLine.setAttribute('x2', edge.x2);
+                visLine.setAttribute('y2', edge.y2);
+                visLine.setAttribute('stroke-linecap', 'round');
+                visLine.setAttribute('pointer-events', 'none');
+
+                if (isCut) {
+                    visLine.setAttribute('stroke', '#22C55E');
+                    visLine.setAttribute('stroke-width', '6.5');
+                    visLine.setAttribute('class', 'cut-visual-line active-cut');
+                } else {
+                    visLine.setAttribute('stroke', '#CBD5E1');
+                    visLine.setAttribute('stroke-width', '4');
+                    visLine.setAttribute('stroke-dasharray', '7, 7');
+                    visLine.setAttribute('class', 'cut-visual-line');
+                }
+
+                layerLines.appendChild(hitLine);
+                layerLines.appendChild(visLine);
+            });
+
+            // 4. 繪製 5x5 = 25 個格點圓點
+            for (let r = 0; r <= GRID_N; r++) {
+                for (let c = 0; c <= GRID_N; c++) {
+                    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    dot.setAttribute('cx', OFFSET + c * CELL_SIZE);
+                    dot.setAttribute('cy', OFFSET + r * CELL_SIZE);
+                    dot.setAttribute('r', '5.5');
+                    dot.setAttribute('fill', '#475569');
+                    layerDots.appendChild(dot);
+                }
+            }
+        }
+
+        /**
+         * 切換線段切割狀態
+         */
+        function toggleEdge(edgeId) {
+            // 清除先前的區域填色
+            document.getElementById('layerRegions').innerHTML = '';
+
+            if (activeCutIds.has(edgeId)) {
+                activeCutIds.delete(edgeId);
+                playTone('uncut');
+            } else {
+                activeCutIds.add(edgeId);
+                playTone('cut');
+            }
+            updateLinesVisual();
+        }
+
+        function updateLinesVisual() {
+            allEdges.forEach(edge => {
+                const visLine = document.getElementById(`vis_${edge.id}`);
+                if (!visLine) return;
+                if (activeCutIds.has(edge.id)) {
+                    visLine.setAttribute('stroke', '#22C55E');
+                    visLine.setAttribute('stroke-width', '6.5');
+                    visLine.removeAttribute('stroke-dasharray');
+                    visLine.setAttribute('class', 'cut-visual-line active-cut');
+                } else {
+                    visLine.setAttribute('stroke', '#CBD5E1');
+                    visLine.setAttribute('stroke-width', '4');
+                    visLine.setAttribute('stroke-dasharray', '7, 7');
+                    visLine.setAttribute('class', 'cut-visual-line');
+                }
+            });
+        }
+
+        /**
+         * 清空所有切線
+         */
+        function resetCuts() {
+            activeCutIds.clear();
+            document.getElementById('layerRegions').innerHTML = '';
+            playTone('uncut');
+            updateLinesVisual();
+        }
+
+        /**
+         * ==========================================
+         * 核心幾何圖論判定引擎
+         * 將 4x4 網格拆解為最小基本單元：
+         * 每個小方格 (r, c) 依照其對角線方向拆分為 2 個直角三角形（共 32 個半格單元）
+         * 透過「未被切斷的共享邊」進行 BFS 連通分量計算！
+         * ==========================================
+         */
+        function analyzePartition() {
+            // 每個小方格 (r, c) 有兩個子單元：
+            // 若在主對角線 (r === c) 上，沿 d1 (左上-右下) 拆為:
+            //   part 0: 上右三角 (UR), part 1: 下左三角 (DL)
+            // 若在副對角線 (r + c === 3) 上，沿 d2 (右上-左下) 拆為:
+            //   part 0: 上左三角 (UL), part 1: 下右三角 (DR)
+            // 其他方格無對角線干擾，拆為 part 0 與 part 1（內部對角線永遠連通）
+
+            const getCellSplitType = (r, c) => {
+                if (r === c) return 'd1';       // UR (0) & DL (1)
+                if (r + c === 3) return 'd2';   // UL (0) & DR (1)
+                return 'none';                  // 預設當作 d1 內部連通即可
+            };
+
+            // 取得某方格 (r, c) 在指定方位 ('TOP', 'BOTTOM', 'LEFT', 'RIGHT') 的子單元編號 (0 或 1)
+            const getSidePart = (r, c, side) => {
+                const split = getCellSplitType(r, c);
+                if (split === 'd2') {
+                    // UL (0) 接觸 TOP, LEFT; DR (1) 接觸 BOTTOM, RIGHT
+                    return (side === 'TOP' || side === 'LEFT') ? 0 : 1;
+                } else {
+                    // UR (0) 接觸 TOP, RIGHT; DL (1) 接觸 BOTTOM, LEFT
+                    return (side === 'TOP' || side === 'RIGHT') ? 0 : 1;
+                }
+            };
+
+            // 建立 32 個節點的鄰接表，同時紀錄內部未閉合的多餘切線
+            const adj = {};
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    adj[`${r},${c},0`] = [];
+                    adj[`${r},${c},1`] = [];
+                }
+            }
+
+            const connect = (u, v) => {
+                adj[u].push(v);
+                adj[v].push(u);
+            };
+
+            let internalDanglingCut = false;
+
+            // 1. 檢查每個方格內部的對角線是否被切斷
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const split = getCellSplitType(r, c);
+                    let diagCut = false;
+                    if (split === 'd1' && activeCutIds.has(`d1_${r}_${c}`)) diagCut = true;
+                    if (split === 'd2' && activeCutIds.has(`d2_${r}_${c}`)) diagCut = true;
+
+                    if (!diagCut) {
+                        connect(`${r},${c},0`, `${r},${c},1`);
+                    }
+                }
+            }
+
+            // 2. 檢查水平內部邊 h_{r}_{c} (r = 1..3, c = 0..3)
+            for (let r = 1; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    if (!activeCutIds.has(`h_${r}_${c}`)) {
+                        const topPart = getSidePart(r - 1, c, 'BOTTOM');
+                        const botPart = getSidePart(r, c, 'TOP');
+                        connect(`${r - 1},${c},${topPart}`, `${r},${c},${botPart}`);
+                    }
+                }
+            }
+
+            // 3. 檢查垂直內部邊 v_{r}_{c} (r = 0..3, c = 1..3)
+            for (let r = 0; r < 4; r++) {
+                for (let c = 1; c < 4; c++) {
+                    if (!activeCutIds.has(`v_${r}_${c}`)) {
+                        const leftPart = getSidePart(r, c - 1, 'RIGHT');
+                        const rightPart = getSidePart(r, c, 'LEFT');
+                        connect(`${r},${c - 1},${leftPart}`, `${r},${c},${rightPart}`);
+                    }
+                }
+            }
+
+            // BFS 找出所有連通區塊 (Regions)
+            const visited = new Set();
+            const regions = [];
+
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    for (let p = 0; p < 2; p++) {
+                        const startNode = `${r},${c},${p}`;
+                        if (!visited.has(startNode)) {
+                            const comp = [];
+                            const queue = [startNode];
+                            visited.add(startNode);
+
+                            while (queue.length > 0) {
+                                const curr = queue.shift();
+                                comp.push(curr);
+                                for (const nxt of adj[curr]) {
+                                    if (!visited.has(nxt)) {
+                                        visited.add(nxt);
+                                        queue.push(nxt);
+                                    }
+                                }
+                            }
+                            regions.push(comp);
+                        }
+                    }
+                }
+            }
+
+            // 檢查是否存在「懸空切線」（切線兩側屬於同一個連通區塊，代表沒有完全切斷出獨立區塊）
+            for (const edgeId of activeCutIds) {
+                const parts = edgeId.split('_');
+                const type = parts[0];
+                const r = parseInt(parts[1], 10);
+                const c = parseInt(parts[2], 10);
+                let u, v;
+                if (type === 'h') {
+                    u = `${r - 1},${c},${getSidePart(r - 1, c, 'BOTTOM')}`;
+                    v = `${r},${c},${getSidePart(r, c, 'TOP')}`;
+                } else if (type === 'v') {
+                    u = `${r},${c - 1},${getSidePart(r, c - 1, 'RIGHT')}`;
+                    v = `${r},${c},${getSidePart(r, c, 'LEFT')}`;
+                } else {
+                    u = `${r},${c},0`;
+                    v = `${r},${c},1`;
+                }
+                // 找出 u 和 v 所屬的 region index
+                const regU = regions.findIndex(reg => reg.includes(u));
+                const regV = regions.findIndex(reg => reg.includes(v));
+                if (regU === regV) {
+                    internalDanglingCut = true;
+                }
+            }
+
+            return { regions, internalDanglingCut };
+        }
+
+        /**
+         * 檢查 4 個完整小方格組成的形狀是否為「L型四格」(L-tetromino)
+         * 特徵：4 個方格連通，外接矩形 (Bounding Box) 必為 2×3 或 3×2，
+         * 且其中一端只有 1 格（而非 T 型或 Z/S 型）。
+         */
+        function isLTetromino(cells) {
+            if (cells.length !== 4) return false;
+            const rs = cells.map(x => x.r);
+            const cs = cells.map(x => x.c);
+            const minR = Math.min(...rs), maxR = Math.max(...rs);
+            const minC = Math.min(...cs), maxC = Math.max(...cs);
+            const h = maxR - minR + 1;
+            const w = maxC - minC + 1;
+
+            // 外接框必須是 2x3 或 3x2
+            if (!((h === 2 && w === 3) || (h === 3 && w === 2))) return false;
+
+            // 計算每個方格的相鄰度數 (Degree)：L型的4個方格度數分布必為 [1, 1, 2, 2]
+            // (I型也是[1,1,2,2]但外接框是1x4; T型是[1,1,1,3]; Z型是[1,1,2,2]但對角兩端不共線)
+            // 更精確判斷：在 2x3 或 3x2 的外接框中，L型的四個角落裡剛好佔據 3 個角落！
+            const corners = [
+                `${minR},${minC}`,
+                `${minR},${maxC}`,
+                `${maxR},${minC}`,
+                `${maxR},${maxC}`
+            ];
+            const cellSet = new Set(cells.map(x => `${x.r},${x.c}`));
+            let cornerCount = 0;
+            corners.forEach(k => {
+                if (cellSet.has(k)) cornerCount++;
+            });
+
+            // 驗證：在 2x3 框內，L型佔 3 個角，T型佔 2 個角，Z/S型佔 2 個角，O型是 2x2！
+            return cornerCount === 3;
+        }
+
+        /**
+         * 渲染成功分割後的粉彩區域顏色
+         */
+        function paintRegions(regions) {
+            const layerRegions = document.getElementById('layerRegions');
+            layerRegions.innerHTML = '';
+
+            regions.forEach((comp, idx) => {
+                const color = REGION_COLORS[idx % REGION_COLORS.length];
+                comp.forEach(nodeStr => {
+                    const [rStr, cStr, pStr] = nodeStr.split(',');
+                    const r = parseInt(rStr, 10);
+                    const c = parseInt(cStr, 10);
+                    const p = parseInt(pStr, 10);
+
+                    const x0 = OFFSET + c * CELL_SIZE;
+                    const y0 = OFFSET + r * CELL_SIZE;
+                    const x1 = x0 + CELL_SIZE;
+                    const y1 = y0 + CELL_SIZE;
+
+                    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                    let points = '';
+                    if (r + c === 3) {
+                        // 副對角線拆分: part 0 = UL, part 1 = DR
+                        points = (p === 0) ? `${x0},${y0} ${x1},${y0} ${x0},${y1}` : `${x1},${y0} ${x1},${y1} ${x0},${y1}`;
+                    } else {
+                        // 主對角線拆分: part 0 = UR, part 1 = DL
+                        points = (p === 0) ? `${x0},${y0} ${x1},${y0} ${x1},${y1}` : `${x0},${y0} ${x1},${y1} ${x0},${y1}`;
+                    }
+                    poly.setAttribute('points', points);
+                    poly.setAttribute('fill', color);
+                    layerRegions.appendChild(poly);
+                });
+            });
+        }
+
+        /**
+         * 點擊「切好了！」進行完整幾何判定
+         */
+        function checkSolution() {
+            if (activeCutIds.size === 0) {
+                playTone('error');
+                showModal('🤔', '還沒有下刀喔！', '<p>請先點擊農田裡的灰色虛線畫出綠色切線，把農田分成 4 等份吧！</p>');
+                return;
+            }
+
+            const { regions, internalDanglingCut } = analyzePartition();
+
+            // 檢查是否有懸空未閉合的線頭
+            if (internalDanglingCut) {
+                playTone('error');
+                showModal('✂️', '有線條沒有切到底喔！', '<p>你畫的綠色切線中有「多餘或未連接到邊界」的線段，請檢查並再點一次多餘的綠線取消它！</p>');
+                return;
+            }
+
+            // 檢查區塊數量是否為 4
+            if (regions.length !== 4) {
+                playTone('error');
+                showModal('🧐', `目前切成了 ${regions.length} 份`, `<p>題目希望把農田<strong>等分成 4 份</strong>（目前有 ${regions.length} 塊），再調整一下切線試試看！</p>`);
+                return;
+            }
+
+            // 檢查每份面積是否相等（各佔 8 個半格三角 = 4 平方單位）且每份剛好 1 個蘋果
+            for (let i = 0; i < 4; i++) {
+                if (regions[i].length !== 8) {
+                    playTone('error');
+                    showModal('⚖️', '大小還不夠公平喔！', '<p>雖然切成了 4 份，但每一塊土地的面積（格數）不一樣大！請確保每份面積都是 <strong>4 平方單位</strong>。</p>');
+                    return;
+                }
+            }
+
+            // 檢查每個區域的蘋果數量
+            for (let i = 0; i < 4; i++) {
+                const regSet = new Set(regions[i]);
+                let appleCount = 0;
+                APPLES.forEach(app => {
+                    if (regSet.has(`${app.r},${app.c},0`) || regSet.has(`${app.r},${app.c},1`)) {
+                        appleCount++;
+                    }
+                });
+                if (appleCount !== 1) {
+                    playTone('error');
+                    showModal('🍎', '蘋果分配不均勻！', '<p>雖然土地面積一樣大，但有些區域沒有蘋果，或有 2 顆以上的蘋果。要讓<strong>每份土地剛好有 1 棵蘋果樹</strong>才算過關喔！</p>');
+                    return;
+                }
+            }
+
+            // 繪製區域粉彩顏色
+            paintRegions(regions);
+
+            // 辨識切出的是哪一種幾何形狀！
+            const hasDiagonal = Array.from(activeCutIds).some(id => id.startsWith('d1_') || id.startsWith('d2_'));
+            let matchedSolutionId = null;
+
+            if (hasDiagonal) {
+                // 對角三角形切法
+                if (activeCutIds.size === 8) {
+                    matchedSolutionId = 'triangle';
+                }
+            } else {
+                // 全部都是格線切割，提取每個區域的 4 個完整小方格座標
+                const regionCellsList = regions.map(comp => {
+                    const cellMap = new Map();
+                    comp.forEach(node => {
+                        const [r, c] = node.split(',').map(Number);
+                        cellMap.set(`${r},${c}`, { r, c });
+                    });
+                    return Array.from(cellMap.values());
+                });
+
+                // 檢查形狀特徵
+                const boundingBoxes = regionCellsList.map(cells => {
+                    const rs = cells.map(x => x.r);
+                    const cs = cells.map(x => x.c);
+                    return {
+                        h: Math.max(...rs) - Math.min(...rs) + 1,
+                        w: Math.max(...cs) - Math.min(...cs) + 1
+                    };
+                });
+
+                if (boundingBoxes.every(b => b.h === 2 && b.w === 2)) {
+                    matchedSolutionId = 'square';
+                } else if (boundingBoxes.every(b => b.h === 4 && b.w === 1)) {
+                    matchedSolutionId = 'v_rect';
+                } else if (boundingBoxes.every(b => b.h === 1 && b.w === 4)) {
+                    matchedSolutionId = 'h_rect';
+                } else if (regionCellsList.every(cells => isLTetromino(cells))) {
+                    matchedSolutionId = 'l_tetromino';
+                }
+            }
+
+            if (matchedSolutionId) {
+                const sol = SOLUTIONS_DB.find(s => s.id === matchedSolutionId);
+                const isNew = !unlockedIds.has(matchedSolutionId);
+                unlockedIds.add(matchedSolutionId);
+                renderCollection();
+                playTone('win');
+
+                const badgeText = isNew ? '🎊 新解法解鎖！' : '⭐ 再次完成！';
+                showModal(
+                    isNew ? '🎉' : '👏',
+                    `${badgeText} ${sol.title}`,
+                    sol.fullDesc,
+                    sol.tag
+                );
+            } else {
+                // 雖然 4 等分且各有 1 蘋果，但 4 塊形狀並非收集冊中的全等標準圖形
+                playTone('win');
+                showModal(
+                    '🌟',
+                    '好特別的 4 等分切法！',
+                    `<p>你成功把農田等分成 4 份，而且每份面積都是 4 格、各有 1 棵蘋果樹！</p>
+                     <p class="text-sm text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mt-2">
+                        💡 <strong>挑戰目標：</strong>右側「多元解法收集冊」收集的是<strong>4 塊形狀完全相同（全等圖形）</strong>的切法（例如：4 個正方形、4 個直長方形、4 個橫長方形、4 個 L 型、或 4 個三角形），試著讓 4 塊形狀一模一樣吧！
+                     </p>`
+                );
+            }
+        }
+
+        /**
+         * 渲染右側「多元解法收集冊」卡片
+         */
+        function renderCollection() {
+            const list = document.getElementById('collectionList');
+            const badge = document.getElementById('progressBadge');
+            badge.textContent = `${unlockedIds.size} / ${SOLUTIONS_DB.length}`;
+
+            list.innerHTML = '';
+
+            SOLUTIONS_DB.forEach(sol => {
+                const isUnlocked = unlockedIds.has(sol.id);
+                const card = document.createElement('div');
+
+                if (!isUnlocked) {
+                    card.className = 'rounded-2xl p-3.5 bg-slate-100/80 border border-slate-200/90 flex items-center gap-3 text-slate-400';
+                    card.innerHTML = `
+                        <div class="w-8 h-8 rounded-xl bg-amber-100/80 flex items-center justify-center text-base shrink-0">
+                            🔒
+                        </div>
+                        <div class="font-bold text-sm sm:text-base">
+                            尚未解鎖：${sol.title}
+                        </div>
+                    `;
+                } else {
+                    card.className = 'card-unlocked rounded-2xl p-3.5 shadow-xs flex flex-col gap-1.5';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg">⭐</span>
+                                <h3 class="font-black text-slate-800 text-sm sm:text-base">${sol.title}</h3>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs shrink-0">
+                                ${sol.tag}
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
+                            ${sol.shortDesc}
+                        </p>
+                        <div class="mt-0.5">
+                            <button onclick="openDetailModal('${sol.id}')" class="text-xs sm:text-sm font-bold text-amber-700 hover:text-amber-900 underline underline-offset-4 flex items-center gap-1">
+                                <span>🔍 查看完整說明</span>
+                            </button>
+                        </div>
+                    `;
+                }
+
+                list.appendChild(card);
+            });
+        }
+
+        /**
+         * 打開已解鎖卡片的「完整幾何說明 + 示範圖」
+         */
+        function openDetailModal(solId) {
+            const sol = SOLUTIONS_DB.find(s => s.id === solId);
+            if (!sol) return;
+            showModal('⭐', sol.title, sol.fullDesc, sol.tag, sol.demoEdges);
+        }
+
+        /**
+         * 小老師鷹架提示功能（逐步引導學生思考，不直接爆雷）
+         */
+        function showHintModal() {
+            const hints = [
+                {
+                    title: '提示 1：先算一算面積！',
+                    body: '<p>整塊大農田有 <strong>4 × 4 = 16</strong> 個小方格。</p><p>要平均分成 <strong>4 等份</strong>，每份土地的面積應該是多少個小方格呢？（16 ÷ 4 = <strong>4 格</strong>）</p>'
+                },
+                {
+                    title: '提示 2：直條與橫條切法',
+                    body: '<p>觀察這 4 棵蘋果樹的位置：每一橫列剛好有 1 棵蘋果，每一直行也剛好有 1 棵蘋果！試著只用直線或只用橫線切切看。</p>'
+                },
+                {
+                    title: '提示 3：試試看「L型四格切法」',
+                    body: '<p>除了正方形和長方形，4 個小方格還能拼出<strong>「3 格直線＋1 格轉角」的 L 型</strong>！試著讓 4 個一模一樣的 L 型像風車一樣圍繞著中心點排列吧！</p>'
+                },
+                {
+                    title: '提示 4：別忘了斜線喔！',
+                    body: '<p>畫面上有兩條大對角線虛線（交叉 ✕），沿著這兩條斜線切開，會變成什麼三角形呢？</p>'
+                }
+            ];
+
+            const current = hints[hintStep % hints.length];
+            hintStep++;
+            showModal('💡', current.title, current.body, '小老師錦囊');
+        }
+
+        /**
+         * 通用彈窗顯示函式
+         */
+        function showModal(emoji, title, htmlBody, tagText = '', demoEdges = null) {
+            document.getElementById('modalEmoji').textContent = emoji;
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').innerHTML = htmlBody;
+
+            const tagEl = document.getElementById('modalTag');
+            if (tagText) {
+                tagEl.textContent = tagText;
+                tagEl.classList.remove('hidden');
+            } else {
+                tagEl.classList.add('hidden');
+            }
+
+            const previewContainer = document.getElementById('modalPreviewContainer');
+            if (demoEdges && demoEdges.length > 0) {
+                previewContainer.classList.remove('hidden');
+                renderDemoPreview(demoEdges);
+            } else {
+                previewContainer.classList.add('hidden');
+            }
+
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function closeModal() {
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        /**
+         * 在彈窗內繪製迷你標準切法示意圖
+         */
+        function renderDemoPreview(demoEdgeIds) {
+            const svg = document.getElementById('modalPreviewSvg');
+            svg.innerHTML = '';
+            const pad = 20;
+            const size = 40; // 4 * 40 = 160
+
+            // 白色底框
+            svg.innerHTML += `<rect x="${pad}" y="${pad}" width="160" height="160" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>`;
+
+            // 淺灰格線
+            for (let i = 1; i < 4; i++) {
+                svg.innerHTML += `<line x1="${pad}" y1="${pad + i * size}" x2="${pad + 160}" y2="${pad + i * size}" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="3,3"/>`;
+                svg.innerHTML += `<line x1="${pad + i * size}" y1="${pad}" x2="${pad + i * size}" y2="${pad + 160}" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="3,3"/>`;
+            }
+
+            // 蘋果紅點
+            APPLES.forEach(app => {
+                const cx = pad + (app.c + 0.5) * size;
+                const cy = pad + (app.r + 0.5) * size;
+                svg.innerHTML += `<circle cx="${cx}" cy="${cy}" r="7" fill="#E11D48"/>`;
+            });
+
+            // 繪製示範綠色切線
+            const demoSet = new Set(demoEdgeIds);
+            allEdges.forEach(edge => {
+                if (demoSet.has(edge.id)) {
+                    const scale = size / CELL_SIZE;
+                    const x1 = pad + (edge.x1 - OFFSET) * scale;
+                    const y1 = pad + (edge.y1 - OFFSET) * scale;
+                    const x2 = pad + (edge.x2 - OFFSET) * scale;
+                    const y2 = pad + (edge.y2 - OFFSET) * scale;
+                    svg.innerHTML += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/>`;
+                }
+            });
+        }
+
+        // 點擊彈窗背景關閉
+        document.getElementById('modalOverlay').addEventListener('click', (e) => {
+            if (e.target.id === 'modalOverlay') closeModal();
+        });
+
+        // 啟動遊戲
+        window.onload = function () {
+            buildEdgesData();
+            renderBoard();
+            renderCollection();
+        };
+    </script>
+</body>
+</html>
